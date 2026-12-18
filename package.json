@@ -13,6 +13,7 @@
     "backend:db:generate": "drizzle-kit generate",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "build:static": "vite build --mode static",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
