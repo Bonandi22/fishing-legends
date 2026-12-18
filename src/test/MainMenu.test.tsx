@@ -14,6 +14,7 @@ const authState = vi.hoisted(() => ({
 }));
 
 vi.mock('@/game/auth/AuthProvider', () => ({
+  OFFLINE: false,
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({
     status: authState.status,

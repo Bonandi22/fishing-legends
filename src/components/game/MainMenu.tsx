@@ -9,7 +9,7 @@ import DepthGauge from './menu/DepthGauge';
 import WorldDial from './menu/WorldDial';
 import HubList, { HubItem } from './menu/HubList';
 import AccountModal from './menu/AccountModal';
-import { useAuth } from '@/game/auth/AuthProvider';
+import { OFFLINE, useAuth } from '@/game/auth/AuthProvider';
 import { iso2ToFlag } from '@/game/auth/countries';
 
 interface Props {
@@ -174,14 +174,14 @@ export default function MainMenu({
           <HubList title={t('menu.sectionLuck')} items={luckItems} />
 
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-            <Button
+            {!OFFLINE && <Button
               onClick={() => setAccountOpen(true)}
               variant="outline"
               size="sm"
               className="gap-1.5 border-lure/25 bg-menu-panel/60"
             >
               {status === 'authenticated' && user ? `${iso2ToFlag(user.country)} ${user.username}` : t('menu.register')}
-            </Button>
+            </Button>}
             {player.level > 1 && status !== 'authenticated' && (
               <Button onClick={onReset} variant="ghost" size="sm" className="text-muted-foreground">
                 {t('menu.reset')}

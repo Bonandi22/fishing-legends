@@ -23,10 +23,13 @@ export interface AuthContextValue {
   logout(): Promise<void>;
 }
 
+/** `vite build --mode static` (no backend): play anonymously, never call the API. */
+export const OFFLINE = import.meta.env.MODE === 'static';
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children, onAuthenticated, onLoggedOut, onBeforeLogout }: { children: ReactNode; onAuthenticated?: () => void | Promise<void>; onLoggedOut?: () => void; onBeforeLogout?: () => void | Promise<void> }) {
-  const [status, setStatus] = useState<AuthStatus>('loading');
+  const [status, setStatus] = useState<AuthStatus>(OFFLINE ? 'anonymous' : 'loading');
   const [user, setUser] = useState<ApiUser | null>(null);
   const onAuthRef = useRef(onAuthenticated);
   onAuthRef.current = onAuthenticated;
@@ -42,6 +45,7 @@ export function AuthProvider({ children, onAuthenticated, onLoggedOut, onBeforeL
   }, []);
 
   useEffect(() => {
+    if (OFFLINE) return;
     setLoggedOutHandler(() => { setUser(null); setStatus('anonymous'); });
     let alive = true;
     endpoints.getMe()
