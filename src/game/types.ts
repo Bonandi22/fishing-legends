@@ -112,7 +112,7 @@ export const BOAT_SKINS: BoatSkin[] = [
     caulk: '#04060a',
   },
   {
-    id: 'gold', name: 'Barco Dourado', emoji: '💰', price: 7000,
+    id: 'gold', name: 'Barco Dourado', emoji: '👑', price: 7000,
     deck: ['#fff0a8', '#e8c860', '#b08820', '#7a5808', '#3a2800'],
     hull: ['#8a6608', '#503c04', '#1a1400'],
     rail: ['#fff5c8', '#d4a830', '#7a5808'],

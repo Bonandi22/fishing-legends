@@ -122,7 +122,7 @@ export function useGameState() {
   }, []);
 
   const spinSkinRouletteLocal = useCallback((): RewardGrant => {
-    const { next, reward } = spinSkinRoulette(playerRef.current, roll);
+    const { next, reward } = spinSkinRoulette(playerRef.current, Date.now(), roll);
     setPlayer(next);
     return reward;
   }, []);

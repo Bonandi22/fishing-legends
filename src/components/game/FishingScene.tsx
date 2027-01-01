@@ -1,91 +1,32 @@
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Sky } from '@react-three/drei';
-import { useRef, useMemo } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
-import { FishingLocation, LocationType, ROD_SKINS, RodSkin } from '@/game/types';
+import { BOAT_SKINS, FishingLocation, LocationType, ROD_SKINS, RodSkin } from '@/game/types';
 import OceanScene from './scene/OceanScene';
 import RiverScene from './scene/RiverScene';
 import LakeScene from './scene/LakeScene';
 import { WeatherSystem } from './scene/WeatherSystem';
-
-/* ═══════ WATER ═══════ */
-function Water({ color, locationType }: { color: string; locationType: LocationType }) {
-  const meshRef = useRef<THREE.Mesh>(null);
-
-  const { width, depth, segsW, segsD } = useMemo(() => {
-    switch (locationType) {
-      case 'river': return { width: 18, depth: 100, segsW: 35, segsD: 140 };
-      case 'lake': return { width: 42, depth: 42, segsW: 70, segsD: 70 };
-      case 'ocean': return { width: 140, depth: 140, segsW: 110, segsD: 110 };
-    }
-  }, [locationType]);
-
-  const geo = useMemo(() => new THREE.PlaneGeometry(width, depth, segsW, segsD), [width, depth, segsW, segsD]);
-
-  useFrame(({ clock }) => {
-    if (!meshRef.current) return;
-    const pos = (meshRef.current.geometry as THREE.PlaneGeometry).attributes.position;
-    const t = clock.getElapsedTime();
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      if (locationType === 'ocean') {
-        pos.setZ(i,
-          Math.sin(x * 0.12 + t * 0.5) * 0.7 +
-          Math.cos(y * 0.1 + t * 0.35) * 0.5 +
-          Math.sin((x + y) * 0.07 + t * 0.8) * 0.35 +
-          Math.cos(x * 0.25 + t * 1.2) * 0.15
-        );
-      } else if (locationType === 'river') {
-        pos.setZ(i,
-          Math.sin(y * 0.25 + t * 1.8) * 0.1 +
-          Math.cos(x * 0.6 + t * 0.6) * 0.05 +
-          Math.sin(y * 0.08 + t * 0.4) * 0.07 +
-          Math.sin((x * 0.5 + y * 0.15) + t * 1.0) * 0.04
-        );
-      } else {
-        pos.setZ(i,
-          Math.sin(x * 0.25 + t * 0.4) * 0.06 +
-          Math.cos(y * 0.3 + t * 0.35) * 0.05 +
-          Math.sin((x * x + y * y) * 0.003 + t * 0.25) * 0.03 +
-          Math.cos(x * 0.5 + y * 0.5 + t * 0.6) * 0.02
-        );
-      }
-    }
-    pos.needsUpdate = true;
-  });
-
-  return (
-    <mesh ref={meshRef} geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]}>
-      <meshPhysicalMaterial
-        color={color}
-        transparent
-        opacity={locationType === 'ocean' ? 0.82 : locationType === 'lake' ? 0.88 : 0.85}
-        roughness={locationType === 'lake' ? 0.05 : locationType === 'ocean' ? 0.15 : 0.12}
-        metalness={0.3}
-        clearcoat={0.3}
-        clearcoatRoughness={0.2}
-        side={THREE.DoubleSide}
-      />
-    </mesh>
-  );
-}
+import { SkyLight } from './scene/SkyDome';
+import { Water } from './scene/Water';
+import { BoatBow } from './scene/BoatBow';
+import { FishingLine, Floating, poseRod } from './scene/props';
+import { depthTexture, lakeHeight, riverHeight } from './scene/terrain';
+import { getAtmosphere, SUN_DIR, waveUniform, type WeatherType } from './scene/atmosphere';
 
 /* ═══════ BOBBER (realistic slip bobber) ═══════ */
-function FishingBobber({ visible, position }: { visible: boolean; position: [number, number, number] }) {
+function FishingBobber({ position, waves, biting }: { position: [number, number, number]; waves: THREE.Vector4[]; biting: boolean }) {
   const ref = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (!ref.current || !visible) return;
+    if (!ref.current) return;
     const t = clock.getElapsedTime();
-    // Realistic water bobbing — slow primary + fast secondary ripple
-    ref.current.position.y = position[1] + Math.sin(t * 1.4) * 0.08 + Math.cos(t * 2.7) * 0.03 + Math.sin(t * 4.2) * 0.015;
-    ref.current.rotation.z = Math.sin(t * 1.1) * 0.06 + Math.cos(t * 2.3) * 0.03;
-    ref.current.rotation.x = Math.sin(t * 0.9) * 0.04;
+    // a hooked fish drags it under in short tugs
+    ref.current.position.y = biting ? -0.16 - Math.abs(Math.sin(t * 7)) * 0.16 : Math.sin(t * 2.7) * 0.02;
+    ref.current.rotation.z = Math.sin(t * 1.1) * 0.08 + (biting ? Math.sin(t * 11) * 0.22 : 0);
   });
-  if (!visible) return null;
   return (
-    <group ref={ref} position={position}>
+    <Floating x={position[0]} z={position[2]} waves={waves}>
+    <group ref={ref} scale={1.7}>
       {/* Submerged lead weight */}
       <mesh position={[0, -0.45, 0]}>
         <sphereGeometry args={[0.02, 8, 8]} />
@@ -131,12 +72,8 @@ function FishingBobber({ visible, position }: { visible: boolean; position: [num
         <torusGeometry args={[0.015, 0.004, 6, 10]} />
         <meshStandardMaterial color="#888888" metalness={0.9} roughness={0.1} />
       </mesh>
-      {/* Water ring effect — subtle ring around waterline */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.1, 0.18, 24]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.08} side={THREE.DoubleSide} />
-      </mesh>
     </group>
+    </Floating>
   );
 }
 
@@ -146,21 +83,7 @@ function FishingRod({ skin }: { skin: RodSkin }) {
   const { camera } = useThree();
 
   useFrame(({ clock }) => {
-    if (!ref.current) return;
-    // Anchored at the lower-right of the view, pointing diagonally up-left
-    // Anchor handle at lower-right of the view; tip points diagonally up-left
-    // Anchor handle at lower-right; tip points slightly up, mostly forward
-    // Anchor handle further to the right and a bit higher
-    const offset = new THREE.Vector3(0.95, -0.7, -1.05);
-    offset.applyQuaternion(camera.quaternion);
-    ref.current.position.copy(camera.position).add(offset);
-    ref.current.quaternion.copy(camera.quaternion);
-    ref.current.rotateX(0.5);    // gentle tip-up
-    ref.current.rotateY(0.32);   // yaw toward center
-    ref.current.rotateZ(-0.05);
-    const t = clock.getElapsedTime();
-    ref.current.rotateZ(Math.sin(t * 1.2) * 0.008);
-    ref.current.rotateX(Math.sin(t * 0.9) * 0.005);
+    if (ref.current) poseRod(ref.current, camera, clock.getElapsedTime());
   });
 
   const emissiveColor = skin.emissive || '#000000';
@@ -443,100 +366,123 @@ function SkinCharm({ skin }: { skin: RodSkin }) {
   );
 }
 
+/** Trees and rocks do not move: draw their shadow map for the first frames, then keep it. */
+function StaticShadows() {
+  const gl = useThree(s => s.gl);
+  const frames = useRef(0);
+  useEffect(() => { gl.shadowMap.autoUpdate = false; }, [gl]);
+  useFrame(() => { if (frames.current++ < 20) gl.shadowMap.needsUpdate = true; });
+  return null;
+}
 
+/** A phone held upright sees a narrow strip at 55°. The scene and the rod overlay must share this, or the line leaves the rod tip. */
+function FitFov() {
+  const camera = useThree(s => s.camera) as THREE.PerspectiveCamera;
+  const portrait = useThree(s => s.size.width < s.size.height);
+  useEffect(() => {
+    camera.fov = portrait ? 70 : 55;
+    camera.updateProjectionMatrix();
+  }, [camera, portrait]);
+  return null;
+}
 
 /* ═══════ SCENE CONFIGS ═══════ */
+/** `swing`: how far the camera turns to each side. On rivers and lakes a full circle ends up inside the trees. */
+const CAMERA: Record<LocationType, { position: [number, number, number]; target: [number, number, number]; minDist: number; maxDist: number; swing: number; maxPolar: number }> = {
+  ocean: { position: [0, 4, 14], target: [0, -1, -12], minDist: 8, maxDist: 30, swing: Infinity, maxPolar: Math.PI / 2.2 },
+  river: { position: [5, 3.6, 10], target: [0, -1, -5], minDist: 5, maxDist: 18, swing: 0.7, maxPolar: 1.31 },
+  lake: { position: [0, 4.2, 14], target: [0, -1, -5], minDist: 7, maxDist: 21, swing: 0.8, maxPolar: 1.31 },
+};
 
-function SceneEnvironment({ locationType }: { locationType: LocationType }) {
-  switch (locationType) {
-    case 'ocean': return <OceanScene />;
-    case 'river': return <RiverScene />;
-    case 'lake': return <LakeScene />;
-  }
-}
+const CLICK_PLANE: Record<LocationType, [number, number]> = { ocean: [140, 140], river: [15, 100], lake: [34, 34] };
 
-function getCameraConfig(locationType: LocationType) {
-  switch (locationType) {
-    case 'ocean': return { position: [0, 4, 14] as [number, number, number], target: [0, -1, -12] as [number, number, number], minDist: 8, maxDist: 30 };
-    case 'river': return { position: [7, 4, 10] as [number, number, number], target: [0, -1, -5] as [number, number, number], minDist: 5, maxDist: 18 };
-    case 'lake': return { position: [0, 5, 14] as [number, number, number], target: [0, -1, -5] as [number, number, number], minDist: 7, maxDist: 24 };
-  }
-}
-
-function getSkyConfig(locationType: LocationType) {
-  switch (locationType) {
-    case 'ocean': return { sunPosition: [100, 25, 80] as [number, number, number], turbidity: 10, rayleigh: 3.5 };
-    case 'river': return { sunPosition: [60, 45, 50] as [number, number, number], turbidity: 5, rayleigh: 1.2 };
-    case 'lake': return { sunPosition: [80, 35, 60] as [number, number, number], turbidity: 3, rayleigh: 0.8 };
-  }
-}
-
-function getFogConfig(locationType: LocationType): [string, number, number] {
-  switch (locationType) {
-    case 'ocean': return ['#7ab0d0', 25, 90];
-    case 'river': return ['#8ab890', 30, 70];
-    case 'lake': return ['#a0c0d8', 35, 85];
-  }
-}
+const DEPTH = {
+  ocean: null,
+  river: { height: riverHeight, size: 150 },
+  lake: { height: lakeHeight, size: 64 },
+};
 
 interface Props {
   location: FishingLocation;
+  weather: WeatherType;
   bobberVisible: boolean;
   bobberPosition: [number, number, number];
+  /** A fish is on: the bobber dips and the line tightens */
+  biting?: boolean;
   onWaterClick: (point: THREE.Vector3) => void;
-  activeSkin?: string;
 }
 
-export function FishingScene3D({ location, bobberVisible, bobberPosition, onWaterClick, activeSkin }: Props) {
-  const cam = getCameraConfig(location.type);
-  const sky = getSkyConfig(location.type);
-  const fog = getFogConfig(location.type);
-  const skin = ROD_SKINS.find(s => s.id === activeSkin) || ROD_SKINS[0];
-
-  const clickPlaneSize: number | [number, number] = location.type === 'ocean' ? 140 : location.type === 'river' ? [18, 100] : 42;
+export function FishingScene3D({ location, weather, bobberVisible, bobberPosition, biting = false, onWaterClick }: Props) {
+  const { type } = location;
+  const cam = CAMERA[type];
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio, 1.75));
+  const atmosphere = useMemo(() => getAtmosphere(location, weather), [location, weather]);
+  const waves = useMemo(() => waveUniform(type, atmosphere.wave), [type, atmosphere.wave]);
+  const depthMap = useMemo(() => {
+    const d = DEPTH[type];
+    return d ? { texture: depthTexture(d.height, d.size), size: d.size } : undefined;
+  }, [type]);
 
   return (
     <Canvas
-      camera={{ position: cam.position, fov: 55 }}
+      camera={{ position: cam.position, fov: 55, far: 1000 }}
       style={{ position: 'absolute', inset: 0 }}
-      shadows
+      dpr={dpr}
+      shadows="percentage"
     >
-      <Sky sunPosition={sky.sunPosition} turbidity={sky.turbidity} rayleigh={sky.rayleigh} />
-      <fog attach="fog" args={fog} />
+      <FitFov />
+      <PerformanceMonitor onDecline={() => setDpr(d => Math.max(0.65, d * 0.8))} />
+      <Suspense fallback={null}>
+        <SkyLight atmosphere={atmosphere} />
+      </Suspense>
+      <fogExp2 attach="fog" args={[atmosphere.horizon, atmosphere.fog]} />
 
-      <ambientLight intensity={0.4} color={location.ambientColor} />
       <directionalLight
-        position={[15, 20, 8]}
-        intensity={1.4}
+        position={SUN_DIR.clone().multiplyScalar(60)}
+        intensity={atmosphere.sun}
+        color={atmosphere.sunColor}
         castShadow
-        shadow-mapSize={2048}
-        shadow-camera-far={80}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.06}
+        shadow-camera-far={130}
+        shadow-camera-left={-34}
+        shadow-camera-right={34}
+        shadow-camera-top={34}
+        shadow-camera-bottom={-34}
       />
-      <pointLight position={[-15, 8, -15]} intensity={0.25} color="#ffeedd" />
-      <hemisphereLight args={['#87ceeb', '#3a6a2f', 0.5]} />
-      <pointLight position={[0, 3, 10]} intensity={0.15} color="#ffcc88" />
 
-      <Water color={location.waterColor} locationType={location.type} />
-      <SceneEnvironment locationType={location.type} />
-      <WeatherSystem />
+      <StaticShadows />
+      {type === 'ocean' && <OceanScene atmosphere={atmosphere} waves={waves} />}
+      {type === 'river' && <RiverScene atmosphere={atmosphere} />}
+      {type === 'lake' && <LakeScene atmosphere={atmosphere} />}
+      <Water type={type} atmosphere={atmosphere} waves={waves} depthMap={depthMap} bobber={bobberVisible ? bobberPosition : null} />
+      <WeatherSystem weather={weather} mist={atmosphere.horizon} calmWater={type !== 'ocean'} />
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.3, 0]}
-        onClick={(e) => { e.stopPropagation(); onWaterClick(e.point); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          // `delta` is how far the finger moved: a drag turns the camera, only a tap casts
+          if (e.delta < 10) onWaterClick(e.point);
+        }}
       >
-        <planeGeometry args={Array.isArray(clickPlaneSize) ? clickPlaneSize : [clickPlaneSize, clickPlaneSize]} />
-        <meshBasicMaterial transparent opacity={0} />
+        <planeGeometry args={CLICK_PLANE[type]} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
 
-      <FishingBobber visible={bobberVisible} position={bobberPosition} />
+      {bobberVisible && (
+        <>
+          <FishingBobber position={bobberPosition} waves={waves} biting={biting} />
+          <FishingLine target={bobberPosition} waves={waves} taut={biting} />
+        </>
+      )}
 
       <OrbitControls
-        maxPolarAngle={Math.PI / 2.2}
+        maxPolarAngle={cam.maxPolar}
+        minAzimuthAngle={-cam.swing}
+        maxAzimuthAngle={cam.swing}
         minPolarAngle={Math.PI / 7}
         enablePan={false}
         minDistance={cam.minDist}
@@ -547,20 +493,45 @@ export function FishingScene3D({ location, bobberVisible, bobberPosition, onWate
   );
 }
 
-/* ═══════ ROD OVERLAY CANVAS — renders the rod above the boat overlay ═══════ */
-export function RodOverlayCanvas({ activeSkin }: { activeSkin?: string }) {
+/* ═══════ FIRST-PERSON CANVAS — the boat and rod, drawn above the scene ═══════ */
+export function RodOverlayCanvas({ activeSkin, boatSkin, location, weather }: {
+  activeSkin?: string;
+  /** Omit when fishing from the shore */
+  boatSkin?: string;
+  location: FishingLocation;
+  weather: WeatherType;
+}) {
   const skin = ROD_SKINS.find(s => s.id === activeSkin) || ROD_SKINS[0];
+  const boat = BOAT_SKINS.find(s => s.id === boatSkin) || BOAT_SKINS[0];
+  const atmosphere = useMemo(() => getAtmosphere(location, weather), [location, weather]);
   return (
     <Canvas
-      camera={{ position: [0, 0, 0.01], fov: 55 }}
+      camera={{ position: [0, 0, 0.01], fov: 55, near: 0.05, far: 1000 }}
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
       gl={{ alpha: true, antialias: true }}
+      dpr={[1, 1.5]}
+      shadows={boatSkin ? 'percentage' : false}
     >
-      <ambientLight intensity={1.6} />
-      <hemisphereLight args={['#ffffff', '#5a4a30', 1.2]} />
-      <directionalLight position={[2, 3, 2]} intensity={2.2} color="#ffffff" />
-      <directionalLight position={[-2, 1, 2]} intensity={1.0} color="#cfe6ff" />
-      <pointLight position={[1, 1, 1]} intensity={1.4} color="#fff4dc" />
+      <FitFov />
+      <Suspense fallback={null}>
+        <SkyLight atmosphere={atmosphere} visible={false} />
+      </Suspense>
+      <directionalLight
+        position={[2.4, 3, -3.2]}
+        intensity={atmosphere.sun * 0.9}
+        color={atmosphere.sunColor}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.001}
+        shadow-normalBias={0.02}
+        shadow-camera-left={-3}
+        shadow-camera-right={3}
+        shadow-camera-top={3}
+        shadow-camera-bottom={-3}
+      />
+      {/* fill from behind the player, so gear facing them never goes black */}
+      <directionalLight position={[-1, 2, 3]} intensity={0.55 + atmosphere.sun * 0.2} color="#dbe9ff" />
+      {boatSkin && <BoatBow skin={boat} />}
       <FishingRod skin={skin} />
     </Canvas>
   );

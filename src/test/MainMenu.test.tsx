@@ -140,24 +140,60 @@ describe('MainMenu world switching', () => {
 });
 
 describe('MainMenu progress reset', () => {
+  const openSettings = () => fireEvent.click(screen.getByRole('button', { name: /definições/i }));
+
   it('hides the reset control for a fresh player', () => {
     renderMenu({ level: 1 });
+    openSettings();
     expect(screen.queryByRole('button', { name: /resetar/i })).not.toBeInTheDocument();
   });
 
-  it('shows and fires the reset control past level 1', () => {
-    const { onReset } = renderMenu({ level: 3 });
+  it('only resets after the player confirms what will be lost', () => {
+    const { onReset } = renderMenu({ level: 3, coins: 70 });
+    openSettings();
 
     fireEvent.click(screen.getByRole('button', { name: /resetar/i }));
+    expect(onReset).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/nível 3, 70 moedas/i);
 
+    fireEvent.click(screen.getByRole('button', { name: /resetar/i }));
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the progress when the player cancels', () => {
+    const { onReset } = renderMenu({ level: 3 });
+    openSettings();
+    fireEvent.click(screen.getByRole('button', { name: /resetar/i }));
+    fireEvent.click(screen.getByRole('button', { name: /cancelar/i }));
+
+    expect(onReset).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('hides the reset control while authenticated, even past level 1', () => {
     authState.status = 'authenticated';
     renderMenu({ level: 3 });
+    openSettings();
 
     expect(screen.queryByRole('button', { name: /resetar/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('MainMenu progress', () => {
+  it('says how much XP is missing for the next level', () => {
+    renderMenu({ level: 3, xp: 40, xpToNextLevel: 300 });
+    expect(screen.getByText(/40 \/ 300 XP/)).toBeInTheDocument();
+    expect(screen.getByText(/faltam 260 XP para o nível 4/i)).toBeInTheDocument();
+  });
+
+  it('shows the cap instead of a target at the max level', () => {
+    renderMenu({ level: 30, xp: 40, xpToNextLevel: 6000 });
+    expect(screen.getByText('Nível máximo')).toBeInTheDocument();
+  });
+
+  it('shows the level that unlocks a locked world without hovering', () => {
+    renderMenu({ level: 1 });
+    expect(screen.getByRole('button', { name: /mundo 2/i })).toHaveTextContent('Nível 12');
   });
 });
 

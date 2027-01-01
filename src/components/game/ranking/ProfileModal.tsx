@@ -43,7 +43,7 @@ export default function ProfileModal({ player, onClose }: Props) {
               <button
                 onClick={onClose}
                 aria-label={t('menu.close')}
-                className="text-2xl leading-none text-muted-foreground hover:text-foreground"
+                className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-2xl leading-none text-muted-foreground hover:text-foreground"
               >
                 ×
               </button>

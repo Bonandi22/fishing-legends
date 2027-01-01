@@ -1,27 +1,31 @@
-import { useTheme } from "next-themes";
+import type { ComponentProps, CSSProperties } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
-type ToasterProps = React.ComponentProps<typeof Sonner>;
+type ToasterProps = ComponentProps<typeof Sonner>;
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
+// Below the HUD, and at the top because the fishing action button lives at the bottom.
+const TOP_OFFSET = { top: "calc(env(safe-area-inset-top) + 4rem)" };
 
-  return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
-      toastOptions={{
-        classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
-        },
-      }}
-      {...props}
-    />
-  );
-};
+const COLORS = {
+  "--normal-bg": "hsl(var(--popover))",
+  "--normal-border": "hsl(var(--border))",
+  "--normal-text": "hsl(var(--popover-foreground))",
+} as CSSProperties;
+
+const Toaster = (props: ToasterProps) => (
+  <Sonner
+    theme="dark"
+    position="top-center"
+    offset={TOP_OFFSET}
+    mobileOffset={TOP_OFFSET}
+    style={COLORS}
+    toastOptions={{
+      classNames: {
+        actionButton: "h-8! bg-primary! px-3! text-primary-foreground! pointer-coarse:h-11!",
+      },
+    }}
+    {...props}
+  />
+);
 
 export { Toaster, toast };

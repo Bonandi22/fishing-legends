@@ -13,7 +13,7 @@ export default function FilterChip({ active, onClick, children }: Props) {
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+      className={`rounded-full px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium transition-colors ${
         active ? 'bg-lure text-lure-foreground' : 'menu-row text-muted-foreground hover:text-foreground'
       }`}
     >

@@ -52,7 +52,7 @@ export default function ForgotPassword({ initialEmail, initialError = null, onSe
       <label className="block text-xs text-muted-foreground" htmlFor="acc-forgot-email">{t('auth.emailLabel')}</label>
       <Input id="acc-forgot-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="email@exemplo.com" />
       <Button type="submit" disabled={busy || !valid} className="w-full">{t('auth.forgot.submit')}</Button>
-      <button type="button" onClick={onBack} className="block w-full text-center text-sm text-lure hover:underline">
+      <button type="button" onClick={onBack} className="block w-full pointer-coarse:min-h-11 text-center text-sm text-lure hover:underline">
         {t('auth.code.back')}
       </button>
     </form>

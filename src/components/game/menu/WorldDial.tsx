@@ -18,7 +18,7 @@ export default function WorldDial({ world, level, onSetWorld }: Props) {
     <div
       role="group"
       aria-label={t('menu.worldLabel')}
-      className="mx-auto flex w-full max-w-xs gap-1 rounded-full border border-lure/20 bg-menu-panel/60 p-1"
+      className="mx-auto flex w-full max-w-xs gap-1 rounded-2xl border border-lure/20 bg-menu-panel/60 p-1"
     >
       {([1, 2, 3] as World[]).map(w => {
         const locked = level < UNLOCK_LEVEL[w];
@@ -30,15 +30,19 @@ export default function WorldDial({ world, level, onSetWorld }: Props) {
             aria-pressed={active}
             disabled={locked}
             onClick={() => onSetWorld(w)}
-            title={locked ? `${t('menu.unlockAt')} ${UNLOCK_LEVEL[w]}` : undefined}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-semibold tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`flex min-h-11 flex-1 flex-col items-center justify-center rounded-xl px-2 py-1 text-xs font-semibold tracking-wide transition-colors disabled:cursor-not-allowed ${
               active
                 ? 'bg-lure text-lure-foreground shadow-[0_0_18px_hsl(var(--lure)/0.45)]'
-                : 'text-muted-foreground hover:text-foreground'
+                : 'text-muted-foreground enabled:hover:text-foreground'
             }`}
           >
-            {locked && <Lock className="h-3 w-3" aria-hidden="true" />}
-            {t('menu.worldLabel')} {w}
+            <span>{t('menu.worldLabel')} {w}</span>
+            {locked && (
+              <span className="flex items-center gap-1 font-normal">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                {t('menu.level')} {UNLOCK_LEVEL[w]}
+              </span>
+            )}
           </button>
         );
       })}

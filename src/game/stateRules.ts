@@ -21,6 +21,7 @@ import {
   DAILY_ROULETTE_SLOTS,
   ROULETTE_DUPLICATE_COINS,
   SKIN_ROULETTE_COST,
+  SKIN_ROULETTE_REWARDS,
   type RewardGrant,
 } from './rewards.js';
 
@@ -290,10 +291,62 @@ export function resolveDailyGift(
 }
 
 /**
- * Daily roulette — free, once per UTC day. `roll(n)` returns an integer in
- * `[0, n)`: called once for the slot, and again for the skin index on a
- * `skinOrCoins` slot with a non-empty unowned pool.
+ * The exact prize on each daily roulette slot for this player today. The wheel
+ * draws this list and `spinDailyRoulette` rolls on it, so the pointer always
+ * shows what is granted. The skins on offer change every day.
  */
+export function dailyRouletteRewards(state: PlayerState, todayStr: string): RewardGrant[] {
+  const dayNumber = Math.floor(Date.parse(todayStr) / 86_400_000);
+
+  return DAILY_ROULETTE_SLOTS.map((slot): RewardGrant => {
+    if (slot.kind === 'coins') return { type: 'coins', amount: slot.amount };
+    if (slot.kind === 'multiplier') return { type: 'multiplier', kind: slot.mult };
+    if (slot.kind === 'netOrCoins') {
+      return (state.nets ?? NET_LIMIT) < NET_LIMIT
+        ? { type: 'nets', amount: 1 }
+        : { type: 'coins', amount: slot.fallbackCoins };
+    }
+    const catalog = slot.skin === 'rod' ? ROD_SKINS : BOAT_SKINS;
+    const ownedIds = slot.skin === 'rod' ? state.ownedSkins : state.ownedBoatSkins;
+    const pool = catalog.filter(s => !ownedIds.includes(s.id) && (s.price > 0 || s.exclusive));
+    if (pool.length === 0) return { type: 'coins', amount: slot.fallbackCoins };
+    return { type: slot.skin === 'rod' ? 'rodSkin' : 'boatSkin', skinId: pool[dayNumber % pool.length].id };
+  });
+}
+
+/** Applies a roulette prize. An owned skin is paid in coins and flagged as a duplicate. */
+function grantRoulettePrize(
+  state: PlayerState,
+  prize: RewardGrant,
+  now: number,
+): { next: PlayerState; reward: RewardGrant } {
+  switch (prize.type) {
+    case 'coins':
+      return { next: { ...state, coins: state.coins + prize.amount }, reward: prize };
+    case 'multiplier': {
+      const end = now + MULTIPLIER_DURATION;
+      return {
+        next: prize.kind === 'luck' ? { ...state, luckMultiplierEnd: end } : { ...state, strengthMultiplierEnd: end },
+        reward: prize,
+      };
+    }
+    case 'nets':
+      return { next: { ...state, nets: Math.min(NET_LIMIT, (state.nets ?? NET_LIMIT) + prize.amount) }, reward: prize };
+    case 'rodSkin':
+    case 'boatSkin': {
+      const key = prize.type === 'rodSkin' ? 'ownedSkins' : 'ownedBoatSkins';
+      if (state[key].includes(prize.skinId)) {
+        return {
+          next: { ...state, coins: state.coins + ROULETTE_DUPLICATE_COINS },
+          reward: { ...prize, duplicate: true },
+        };
+      }
+      return { next: { ...state, [key]: [...state[key], prize.skinId] }, reward: prize };
+    }
+  }
+}
+
+/** Daily roulette — free, once per UTC day. `roll(n)` returns an integer in `[0, n)`. */
 export function spinDailyRoulette(
   state: PlayerState,
   todayStr: string,
@@ -302,64 +355,18 @@ export function spinDailyRoulette(
 ): { next: PlayerState; reward: RewardGrant } {
   if (state.lastRouletteDate === todayStr) throw new Error('ROULETTE_ALREADY_USED');
 
-  const slot = DAILY_ROULETTE_SLOTS[roll(DAILY_ROULETTE_SLOTS.length)];
-  const next: PlayerState = { ...state, lastRouletteDate: todayStr };
-  let reward: RewardGrant;
-
-  if (slot.kind === 'coins') {
-    next.coins = state.coins + slot.amount;
-    reward = { type: 'coins', amount: slot.amount };
-  } else if (slot.kind === 'multiplier') {
-    const end = now + MULTIPLIER_DURATION;
-    if (slot.mult === 'luck') next.luckMultiplierEnd = end;
-    else next.strengthMultiplierEnd = end;
-    reward = { type: 'multiplier', kind: slot.mult };
-  } else {
-    const catalog = slot.skin === 'rod' ? ROD_SKINS : BOAT_SKINS;
-    const ownedIds = slot.skin === 'rod' ? state.ownedSkins : state.ownedBoatSkins;
-    const pool = catalog.filter(s => !ownedIds.includes(s.id) && (s.price > 0 || s.exclusive));
-    if (pool.length === 0) {
-      next.coins = state.coins + slot.fallbackCoins;
-      reward = { type: 'coins', amount: slot.fallbackCoins };
-    } else {
-      const picked = pool[roll(pool.length)];
-      if (slot.skin === 'rod') next.ownedSkins = [...state.ownedSkins, picked.id];
-      else next.ownedBoatSkins = [...state.ownedBoatSkins, picked.id];
-      reward = { type: slot.skin === 'rod' ? 'rodSkin' : 'boatSkin', skinId: picked.id };
-    }
-  }
-
-  return { next, reward };
+  const prizes = dailyRouletteRewards(state, todayStr);
+  return grantRoulettePrize({ ...state, lastRouletteDate: todayStr }, prizes[roll(prizes.length)], now);
 }
 
-/**
- * Skin roulette — costs `SKIN_ROULETTE_COST`, no daily limit. `roll(2)` picks
- * rod (0) vs boat (1), then `roll(pool.length)` picks the entry. A duplicate is
- * possible (pool is not filtered by ownership) → coin refund, skin not re-added.
- */
+/** Skin roulette — costs `SKIN_ROULETTE_COST`, no daily limit, one uniform roll over every prize. */
 export function spinSkinRoulette(
   state: PlayerState,
+  now: number,
   roll: (n: number) => number,
 ): { next: PlayerState; reward: RewardGrant } {
   if (state.coins < SKIN_ROULETTE_COST) throw new Error('INSUFFICIENT_FUNDS');
 
-  const isRod = roll(2) === 0;
-  const catalog = (isRod ? ROD_SKINS : BOAT_SKINS).filter(s => s.price > 0 || s.exclusive);
-  const picked = catalog[roll(catalog.length)];
-  const ownedIds = isRod ? state.ownedSkins : state.ownedBoatSkins;
-  const duplicate = ownedIds.includes(picked.id);
-
-  const next: PlayerState = { ...state, coins: state.coins - SKIN_ROULETTE_COST };
-  if (duplicate) {
-    next.coins += ROULETTE_DUPLICATE_COINS;
-  } else if (isRod) {
-    next.ownedSkins = [...state.ownedSkins, picked.id];
-  } else {
-    next.ownedBoatSkins = [...state.ownedBoatSkins, picked.id];
-  }
-
-  return {
-    next,
-    reward: { type: isRod ? 'rodSkin' : 'boatSkin', skinId: picked.id, ...(duplicate ? { duplicate: true } : {}) },
-  };
+  const prize = SKIN_ROULETTE_REWARDS[roll(SKIN_ROULETTE_REWARDS.length)];
+  return grantRoulettePrize({ ...state, coins: state.coins - SKIN_ROULETTE_COST }, prize, now);
 }

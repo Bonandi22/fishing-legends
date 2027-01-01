@@ -16,11 +16,12 @@ import {
   resolveLuckyMode,
   sellWarehouse,
   spendCoins,
+  dailyRouletteRewards,
   spinDailyRoulette,
   spinSkinRoulette,
 } from '@/game/stateRules';
 import { ROD_SKINS } from '@/game/types';
-import { SKIN_ROULETTE_COST } from '@/game/rewards';
+import { SKIN_ROULETTE_COST, SKIN_ROULETTE_REWARDS } from '@/game/rewards';
 
 /** A roll() stub: returns queued values in order, then 0. */
 const queuedRoll = (...vals: number[]) => {
@@ -177,19 +178,38 @@ describe('spinDailyRoulette', () => {
     expect(next.luckMultiplierEnd).toBe(7_000 + 60_000);
   });
 
-  it('slot 5 (rod skinOrCoins) → an unowned rod skin', () => {
-    const { next, reward } = spinDailyRoulette(base, '2026-09-08', 0, queuedRoll(5, 0));
+  it('slot 9 (rod skinOrCoins) → an unowned rod skin', () => {
+    const { next, reward } = spinDailyRoulette(base, '2026-09-08', 0, queuedRoll(9));
     expect(reward.type).toBe('rodSkin');
     if (reward.type === 'rodSkin') expect(next.ownedSkins).toContain(reward.skinId);
   });
 
-  it('slot 5 falls back to coins when every qualifying rod skin is owned', () => {
+  it('slot 9 falls back to coins when every qualifying rod skin is owned', () => {
     const allRods = ROD_SKINS.filter(s => s.price > 0 || s.exclusive).map(s => s.id);
     const { next, reward } = spinDailyRoulette(
-      { ...base, ownedSkins: ['default', ...allRods] }, '2026-09-08', 0, queuedRoll(5),
+      { ...base, ownedSkins: ['default', ...allRods] }, '2026-09-08', 0, queuedRoll(9),
     );
     expect(reward).toEqual({ type: 'coins', amount: 1000 });
     expect(next.coins).toBe(1000);
+  });
+
+  it('slot 7 → one net, or coins when the locker is full', () => {
+    const won = spinDailyRoulette({ ...base, nets: 9 }, '2026-09-08', 0, queuedRoll(7));
+    expect(won.reward).toEqual({ type: 'nets', amount: 1 });
+    expect(won.next.nets).toBe(10);
+    const full = spinDailyRoulette({ ...base, nets: 10 }, '2026-09-08', 0, queuedRoll(7));
+    expect(full.reward).toEqual({ type: 'coins', amount: 1500 });
+    expect(full.next.nets).toBe(10);
+  });
+
+  it('grants exactly the prize listed on each slot', () => {
+    dailyRouletteRewards(base, '2026-09-08').forEach((prize, i) => {
+      expect(spinDailyRoulette(base, '2026-09-08', 0, queuedRoll(i)).reward).toEqual(prize);
+    });
+  });
+
+  it('offers a different skin the next day', () => {
+    expect(dailyRouletteRewards(base, '2026-09-08')[9]).not.toEqual(dailyRouletteRewards(base, '2026-09-09')[9]);
   });
 
   it('throws when already used today', () => {
@@ -278,29 +298,35 @@ describe('spinSkinRoulette', () => {
   const base = { ...player, coins: 5000, ownedSkins: ['default'], ownedBoatSkins: ['classic'] };
 
   it('charges the cost and grants an unowned rod skin', () => {
-    const { next, reward } = spinSkinRoulette(base, queuedRoll(0, 0));
+    const { next, reward } = spinSkinRoulette(base, 0, queuedRoll(0));
     expect(next.coins).toBe(5000 - SKIN_ROULETTE_COST);
     expect(reward.type).toBe('rodSkin');
     if (reward.type === 'rodSkin') expect(next.ownedSkins).toContain(reward.skinId);
   });
 
-  it('grants a boat skin when roll(2) picks 1', () => {
-    const { reward } = spinSkinRoulette(base, queuedRoll(1, 0));
+  it('grants a boat skin from the second slice', () => {
+    const { reward } = spinSkinRoulette(base, 0, queuedRoll(1));
     expect(reward.type).toBe('boatSkin');
   });
 
   it('refunds 500 coins and does not re-add an already-owned skin', () => {
     const firstRod = ROD_SKINS.filter(s => s.price > 0 || s.exclusive)[0];
     const { next, reward } = spinSkinRoulette(
-      { ...base, ownedSkins: ['default', firstRod.id] }, queuedRoll(0, 0),
+      { ...base, ownedSkins: ['default', firstRod.id] }, 0, queuedRoll(0),
     );
     expect(reward).toEqual({ type: 'rodSkin', skinId: firstRod.id, duplicate: true });
     expect(next.coins).toBe(5000 - SKIN_ROULETTE_COST + 500);
     expect(next.ownedSkins).toEqual(['default', firstRod.id]);
   });
 
+  it('grants the coin and multiplier extras', () => {
+    const at = (type: string) => SKIN_ROULETTE_REWARDS.findIndex(p => p.type === type);
+    expect(spinSkinRoulette(base, 0, queuedRoll(at('coins'))).next.coins).toBe(5000 - SKIN_ROULETTE_COST + 3000);
+    expect(spinSkinRoulette(base, 7_000, queuedRoll(at('multiplier'))).next.luckMultiplierEnd).toBe(67_000);
+  });
+
   it('throws INSUFFICIENT_FUNDS below the cost', () => {
-    expect(() => spinSkinRoulette({ ...base, coins: 1499 }, queuedRoll(0, 0)))
+    expect(() => spinSkinRoulette({ ...base, coins: 1499 }, 0, queuedRoll(0)))
       .toThrow('INSUFFICIENT_FUNDS');
   });
 });

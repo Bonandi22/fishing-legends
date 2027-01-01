@@ -355,12 +355,12 @@ describe('pg game-state economy service (integration)', () => {
     expect(ops[0].operation).toBe('roulette_spin');
   });
 
-  it('spinSkinRoulette: -1500 (+/- dup refund) coins, one op row', async () => {
+  it('spinSkinRoulette: -1500 (+ the coins won) coins, one op row', async () => {
     const userId = await seedUser();
     await gameState.bootstrap(userId, netBlob({ coins: 5_000 }));
     const res = await economy.spinSkinRoulette(userId, 'skinroul-key-int-aa');
     expect(res.state.player.coins).toBeGreaterThanOrEqual(5_000 - 1_500);
-    expect(res.state.player.coins).toBeLessThanOrEqual(5_000 - 1_500 + 500);
+    expect(res.state.player.coins).toBeLessThanOrEqual(5_000 - 1_500 + 5_000);
     const ops = await harness.db.select().from(gameStateOperations).where(eq(gameStateOperations.userId, userId));
     expect(ops).toHaveLength(1);
     expect(ops[0].operation).toBe('skin_roulette_spin');

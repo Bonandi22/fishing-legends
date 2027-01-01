@@ -1,7 +1,7 @@
 import { Coins, Zap, Sparkles, Ship, Anchor } from 'lucide-react';
-import { DailyGiftReward } from '@/game/types';
+import type { RewardGrant } from '@/game/rewards';
 
-export default function RewardIcon({ r, className = 'h-6 w-6' }: { r: DailyGiftReward; className?: string }) {
+export default function RewardIcon({ r, className = 'h-6 w-6' }: { r: RewardGrant; className?: string }) {
   if (r.type === 'coins') return <Coins className={`${className} text-lure`} aria-hidden="true" />;
   if (r.type === 'multiplier') {
     return r.kind === 'luck'

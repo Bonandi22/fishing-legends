@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { FishingLocation, PlayerState, Rarity } from '@/game/types';
 import type { Hooked, NetHooked } from '@/game/fishing';
 import { FISH_IMAGES } from '@/game/fishImages';
+import BlurImage from './shell/BlurImage';
 import { getRarityLabel, useI18n } from '@/game/i18n';
 import GameScreen from './shell/GameScreen';
 import { screenItem } from './shell/motion';
@@ -156,7 +157,7 @@ export default function NetFishing({ location, player, onCast, onLand, onBack, o
                   style={{ borderColor: rarityColor(h.fish.rarity) }}
                 >
                   {FISH_IMAGES[h.fish.id] ? (
-                    <img src={FISH_IMAGES[h.fish.id]} alt={h.fish.name} className="h-14 w-full object-contain" loading="lazy" />
+                    <BlurImage imageId={h.fish.id} src={FISH_IMAGES[h.fish.id]} alt={h.fish.name} className="h-14 w-full object-contain" loading="lazy" />
                   ) : (
                     <div className="flex h-14 items-center justify-center text-3xl">{h.fish.emoji}</div>
                   )}

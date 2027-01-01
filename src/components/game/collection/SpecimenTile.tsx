@@ -1,6 +1,7 @@
 import { Fish } from '@/game/types';
 import { useI18n, getRarityLabel } from '@/game/i18n';
 import { FISH_IMAGES } from '@/game/fishImages';
+import BlurImage from '../shell/BlurImage';
 import { rarityColor } from '../locations/rarity';
 
 interface Props {
@@ -26,7 +27,7 @@ export default function SpecimenTile({ fish, caught, record }: Props) {
     >
       <div className="flex h-14 items-center justify-center">
         {caught && img ? (
-          <img src={img} alt={fish.name} className="h-14 w-14 object-contain" loading="lazy" />
+          <BlurImage imageId={fish.id} src={img} alt={fish.name} className="h-14 w-14 object-contain" loading="lazy" />
         ) : (
           <span className={`text-3xl ${caught ? '' : 'opacity-30 grayscale'}`}>
             {caught ? fish.emoji : '🐟'}

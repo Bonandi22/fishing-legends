@@ -117,7 +117,7 @@ export default function AccountModal({ open, onClose }: Props) {
               <h2 id="account-modal-title" className="flex items-center gap-2 text-xl font-bold text-foreground">
                 <User className="h-5 w-5 text-lure" /> {t('account.title')}
               </h2>
-              <button onClick={onClose} aria-label={t('menu.close')} className="text-2xl leading-none text-muted-foreground hover:text-foreground">×</button>
+              <button onClick={onClose} aria-label={t('menu.close')} className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-2xl leading-none text-muted-foreground hover:text-foreground">×</button>
             </div>
 
             {status === 'authenticated' && user ? (
@@ -192,12 +192,12 @@ export default function AccountModal({ open, onClose }: Props) {
                 </Button>
                 {mode === 'login' && (
                   <button type="button" onClick={() => { setForgotOpen(true); setError(null); setNotice(null); }}
-                    className="block w-full text-center text-sm text-muted-foreground hover:text-foreground hover:underline">
+                    className="block w-full pointer-coarse:min-h-11 text-center text-sm text-muted-foreground hover:text-foreground hover:underline">
                     {t('auth.forgot.link')}
                   </button>
                 )}
                 <button type="button" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(null); setNotice(null); }}
-                  className="mt-1 flex w-full items-center justify-center gap-1.5 text-sm text-lure hover:underline">
+                  className="mt-1 flex w-full pointer-coarse:min-h-11 items-center justify-center gap-1.5 text-sm text-lure hover:underline">
                   <LogIn className="h-3.5 w-3.5" />
                   {mode === 'signup' ? t('auth.haveAccount') : t('auth.needAccount')}
                 </button>

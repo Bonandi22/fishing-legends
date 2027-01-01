@@ -416,14 +416,14 @@ describe('memory game-state economy service — reward ops', () => {
     await expect(svc.spinRoulette('u1', 'roul-key-cccccccccccc')).rejects.toThrow('ROULETTE_ALREADY_USED');
   });
 
-  it('spinSkinRoulette: -1500 coins (± dup refund), a skin reward, version bump', async () => {
+  it('spinSkinRoulette: -1500 coins (+ the coins won), a reward, version bump', async () => {
     const store = createMemoryGameStateStore();
     store.set('u1', { state: withCoins({ coins: 5_000 }), updatedAt: 'now', version: 1 });
     const svc = createMemoryGameStateEconomyService(store);
     const res = await svc.spinSkinRoulette('u1', 'skinroul-key-aaaaaa');
     expect(res.state.player.coins).toBeGreaterThanOrEqual(5_000 - 1_500);
-    expect(res.state.player.coins).toBeLessThanOrEqual(5_000 - 1_500 + 500);
-    expect(res.reward!.type === 'rodSkin' || res.reward!.type === 'boatSkin').toBe(true);
+    expect(res.state.player.coins).toBeLessThanOrEqual(5_000 - 1_500 + 5_000);
+    expect(res.reward).toBeDefined();
   });
 
   it('spinSkinRoulette below the cost → INSUFFICIENT_FUNDS', async () => {

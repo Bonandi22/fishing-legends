@@ -268,8 +268,9 @@ export function createMemoryGameStateEconomyService(store: MemoryGameStateStore)
       });
     },
     async spinSkinRoulette(userId, idempotencyKey) {
+      const now = Date.now();
       return runMemoryOp(store, ops, userId, OPS.skinRouletteSpin, idempotencyKey, env => {
-        const { next, reward } = spinSkinRoulette(env.player, roll);
+        const { next, reward } = spinSkinRoulette(env.player, now, roll);
         return { player: next, reward };
       });
     },
@@ -318,8 +319,9 @@ export function createPgGameStateEconomyService(db: Database): GameStateEconomyS
       });
     },
     async spinSkinRoulette(userId, idempotencyKey) {
+      const now = Date.now();
       return runPgOp(db, userId, OPS.skinRouletteSpin, idempotencyKey, env => {
-        const { next, reward } = spinSkinRoulette(env.player, roll);
+        const { next, reward } = spinSkinRoulette(env.player, now, roll);
         return { player: next, reward };
       });
     },
