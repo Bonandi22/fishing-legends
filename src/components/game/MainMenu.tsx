@@ -80,8 +80,9 @@ export default function MainMenu({
     { label: t('menu.multiplier'), onClick: onMultiplier },
     { label: t('menu.roulette'), onClick: onRoulette },
     { label: t('menu.skinRoulette'), onClick: onSkinRoulette },
-    { label: t('menu.ranking'), onClick: onRanking },
   ];
+
+  const competeItems: HubItem[] = [{ label: t('menu.ranking'), onClick: onRanking }];
 
   const bg = world === 2 ? 'world-bg-2' : world === 3 ? 'world-bg-3' : 'menu-surface';
 
@@ -96,13 +97,14 @@ export default function MainMenu({
   const initial = reduce ? 'show' : 'hidden';
 
   return (
-    <div className={`relative min-h-screen overflow-x-hidden overflow-y-auto px-3 pb-10 sm:px-6 ${bg}`}>
+    <div className={`relative min-h-screen overflow-x-hidden overflow-y-auto pb-[max(2.5rem,env(safe-area-inset-bottom))] pl-(--edge-l) pr-(--edge-r) [--edge-l:max(0.75rem,env(safe-area-inset-left))] [--edge-r:max(0.75rem,env(safe-area-inset-right))] sm:[--edge-l:max(1.5rem,env(safe-area-inset-left))] sm:[--edge-r:max(1.5rem,env(safe-area-inset-right))] ${bg}`}>
       {world === 1 && (
         <div className="menu-caustic pointer-events-none absolute inset-x-0 top-0 h-[45vh]" aria-hidden="true" />
       )}
 
       <SurfaceBar
-        coins={player.coins}
+        player={player}
+        onReset={player.level > 1 && status !== 'authenticated' ? onReset : undefined}
         giftAvailable={giftAvailable}
         onDailyGifts={onDailyGifts}
         musicPlaying={musicPlaying}
@@ -172,6 +174,7 @@ export default function MainMenu({
         <div className="flex flex-1 flex-col gap-5">
           <HubList title={t('menu.sectionBoat')} items={boatItems} />
           <HubList title={t('menu.sectionLuck')} items={luckItems} />
+          <HubList title={t('menu.sectionCompete')} items={competeItems} />
 
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
             {!OFFLINE && <Button
@@ -182,11 +185,6 @@ export default function MainMenu({
             >
               {status === 'authenticated' && user ? `${iso2ToFlag(user.country)} ${user.username}` : t('menu.register')}
             </Button>}
-            {player.level > 1 && status !== 'authenticated' && (
-              <Button onClick={onReset} variant="ghost" size="sm" className="text-muted-foreground">
-                {t('menu.reset')}
-              </Button>
-            )}
           </div>
         </div>
       </div>

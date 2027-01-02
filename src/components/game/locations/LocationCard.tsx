@@ -38,6 +38,7 @@ export default function LocationCard({ location, unlocked, playerLevel, onSelect
   const body = (
     <>
       <LocationArt
+        id={location.id}
         name={location.name}
         img={img}
         emoji={location.emoji}

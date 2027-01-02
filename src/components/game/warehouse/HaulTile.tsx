@@ -1,6 +1,7 @@
 import { CaughtFish } from '@/game/types';
 import { useI18n, getRarityLabel } from '@/game/i18n';
 import { FISH_IMAGES } from '@/game/fishImages';
+import BlurImage from '../shell/BlurImage';
 import { rarityColor } from '../locations/rarity';
 import { haulXp, haulCoins } from './haul';
 
@@ -17,7 +18,7 @@ export default function HaulTile({ caught }: Props) {
     <div className="menu-panel flex flex-col items-center gap-1 rounded-xl p-3 text-center" style={{ borderColor: tint }}>
       <div className="flex h-14 items-center justify-center">
         {img ? (
-          <img src={img} alt={caught.fish.name} className="h-14 w-14 object-contain" loading="lazy" />
+          <BlurImage imageId={caught.fish.id} src={img} alt={caught.fish.name} className="h-14 w-14 object-contain" loading="lazy" />
         ) : (
           <span className="text-3xl">{caught.fish.emoji}</span>
         )}

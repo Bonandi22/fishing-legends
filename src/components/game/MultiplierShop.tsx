@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { PlayerState, MULTIPLIER_COST, MULTIPLIER_COST_4X } from '@/game/types';
 import { useI18n } from '@/game/i18n';
@@ -15,6 +15,7 @@ interface Props {
 
 export default function MultiplierShop({ player, onBuy, onBack, buying = false }: Props) {
   const { t } = useI18n();
+  const reduce = useReducedMotion();
   const now = Date.now();
   const luckActive = !!player.luckMultiplierEnd && player.luckMultiplierEnd > now;
   const strengthActive = !!player.strengthMultiplierEnd && player.strengthMultiplierEnd > now;
@@ -46,7 +47,7 @@ export default function MultiplierShop({ player, onBuy, onBack, buying = false }
             {b.active ? (
               <motion.span
                 className="rounded-lg bg-lure/15 py-2 text-center text-sm font-semibold text-lure"
-                animate={{ opacity: [1, 0.6, 1] }}
+                animate={reduce ? undefined : { opacity: [1, 0.6, 1] }}
                 transition={{ duration: 1.6, repeat: Infinity }}
               >
                 {t('mult.active')}

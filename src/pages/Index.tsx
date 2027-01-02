@@ -1,4 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { toast } from 'sonner';
+import { ApiError } from '@/api/client';
 import { syncCurrentPlayer } from '@/game/leaderboard';
 import MainMenu from '@/components/game/MainMenu';
 import LocationSelect from '@/components/game/LocationSelect';
@@ -18,7 +21,7 @@ import Aquarium from '@/components/game/Aquarium';
 import DailyGifts from '@/components/game/DailyGifts';
 import { useGameState } from '@/game/useGameState';
 import { useBackgroundMusic } from '@/game/useBackgroundMusic';
-import { I18nProvider } from '@/game/i18n';
+import { I18nProvider, useI18n } from '@/game/i18n';
 import { AuthProvider } from '@/game/auth/AuthProvider';
 import { useGameStateSync } from '@/game/auth/gameStateSync';
 import {
@@ -47,6 +50,7 @@ import { FishingLocation, Fish } from '@/game/types';
 type Screen = 'menu' | 'locations' | 'fishing' | 'collection' | 'warehouse' | 'submarine' | 'multiplier' | 'skins' | 'boatSkins' | 'roulette' | 'skinRoulette' | 'ranking' | 'aquarium' | 'dailyGifts' | 'net' | 'netShop';
 
 const IndexInner = () => {
+  const { t } = useI18n();
   const {
     player, catchFish, catchFishBatch, resetProgress, sellWarehouse,
     buyMultiplier, buySkin, equipSkin,
@@ -66,6 +70,9 @@ const IndexInner = () => {
     return saved === '3' ? 3 : saved === '2' ? 2 : 1;
   });
 
+  // Screens share the page scroll: without this, one opened from low in the menu hides its Back button.
+  useLayoutEffect(() => { document.documentElement.scrollTop = 0; }, [screen]);
+
   useEffect(() => { localStorage.setItem('fishing-game-world', String(world)); }, [world]);
 
   // Auto revert if player drops below level 12
@@ -82,11 +89,17 @@ const IndexInner = () => {
     setScreen('fishing');
   }, []);
 
+  const notifyFailure = useCallback((err: unknown) => {
+    // Without a 4xx answer the server may still have applied the op, so don't claim nothing changed.
+    const refused = err instanceof ApiError && err.status < 500;
+    toast.error(t(refused ? 'toast.refused' : 'toast.unconfirmed'), { id: 'op-failed' });
+  }, [t]);
+
   // A value-granting economy op: anonymous / degraded → the local pure rule;
   // authenticated → the server op, then adopt its authoritative result. Every
   // authenticated mutation (including cosmetic equip) is its own op, so there
-  // is never a pending local-only change to flush first. Failure is silent
-  // (no toast surface) and leaves local state untouched.
+  // is never a pending local-only change to flush first. Failure shows a toast
+  // and leaves local state untouched.
   const runEconomyOp = useCallback(async (
     op: 'sell' | 'net' | 'multiplier' | 'skin' | 'equipSkin' | 'aquariumPlace',
     local: () => void,
@@ -96,12 +109,13 @@ const IndexInner = () => {
     setBusyOp(op);
     try {
       applyServerResult(await api(crypto.randomUUID()));
-    } catch {
+    } catch (err) {
+      notifyFailure(err);
       console.warn(`economy op "${op}" failed; state unchanged`);
     } finally {
       setBusyOp(null);
     }
-  }, [syncEnabled, applyServerResult]);
+  }, [syncEnabled, applyServerResult, notifyFailure]);
 
   const handleSellWarehouse = useCallback(
     () => runEconomyOp('sell', sellWarehouse, sellWarehouseApi),
@@ -145,7 +159,8 @@ const IndexInner = () => {
 
   // Reward ops: anonymous / degraded → the local pure rule; authenticated → flush,
   // run the server op, adopt its state, and return its `reward` for the screen to
-  // reveal. Failure is silent and leaves local state untouched (returns null).
+  // reveal. Failure leaves local state untouched and returns null; the roulettes show it
+  // themselves, the daily gift needs the toast.
   const runRewardOp = useCallback(async (
     op: 'roulette' | 'skinRoulette' | 'dailyGift',
     local: () => RewardGrant,
@@ -159,13 +174,14 @@ const IndexInner = () => {
       const res = await api(crypto.randomUUID());
       applyServerResult(res);
       return res.reward;
-    } catch {
+    } catch (err) {
+      if (op === 'dailyGift') notifyFailure(err);
       console.warn(`reward op "${op}" failed; state unchanged`);
       return null;
     } finally {
       setBusyOp(null);
     }
-  }, [syncEnabled, applyServerResult]);
+  }, [syncEnabled, applyServerResult, notifyFailure]);
 
   const handleSpinRoulette = useCallback(
     () => runRewardOp('roulette', spinDailyRouletteLocal, spinRouletteApi),
@@ -205,6 +221,8 @@ const IndexInner = () => {
         if (!fish) return null;
         return { kind: 'rod', fish, weight: r.weight, lucky: r.lucky, sessionId: r.sessionId };
       } catch {
+        // Net and submarine have their own "unavailable" screen.
+        if (mode === 'rod') toast.error(t('toast.castFailed'), { id: 'op-failed' });
         console.warn('cast failed; no fish hooked');
         return null;
       } finally {
@@ -242,7 +260,7 @@ const IndexInner = () => {
     } catch {
       return null;
     }
-  }, [syncEnabled, applyServerResult, player, replaceFromServer]);
+  }, [syncEnabled, applyServerResult, player, replaceFromServer, t]);
 
   const handleLand = useCallback(async (
     hooked: Hooked, locationId: string, catchId?: string,
@@ -254,6 +272,7 @@ const IndexInner = () => {
         applyServerResult(r);
         return { outcome: 'landed', caught: r.caught[0] };
       } catch {
+        toast.error(t('toast.landFailed'), { id: 'op-failed' });
         console.warn('land failed; the catch was lost');
         return { outcome: 'failed' };
       } finally {
@@ -272,7 +291,21 @@ const IndexInner = () => {
       catchFishBatch([{ fish: hooked.fish, weight: hooked.weight, location: locationId }], false);
     }
     return { outcome: 'landed' };
-  }, [syncEnabled, applyServerResult, catchFishBatch, catchFish]);
+  }, [syncEnabled, applyServerResult, catchFishBatch, catchFish, t]);
+
+  const handleReset = useCallback(() => {
+    const before = player;
+    const worldBefore = world;
+    resetProgress();
+    toast(t('toast.resetDone'), {
+      id: 'reset',
+      duration: 10_000,
+      action: {
+        label: t('toast.undo'),
+        onClick: () => { replaceFromServer(() => before); setWorld(worldBefore); },
+      },
+    });
+  }, [player, world, resetProgress, replaceFromServer, t]);
 
   let content: JSX.Element;
   if (screen === 'locations') {
@@ -320,7 +353,7 @@ const IndexInner = () => {
         onRanking={() => setScreen('ranking')}
         onAquarium={() => setScreen('aquarium')}
         onDailyGifts={() => setScreen('dailyGifts')}
-        onReset={resetProgress}
+        onReset={handleReset}
         musicPlaying={musicPlaying}
         onToggleMusic={toggleMusic}
         musicTrack={musicTrack}
@@ -332,6 +365,7 @@ const IndexInner = () => {
   }
 
   const afterAuth = async () => {
+    toast.dismiss('reset'); // undoing now would overwrite the account's progress
     // The server blob is authoritative: load it and replace local state, seeding the
     // sync hook's version. On a first login with no server state, `start` adopts the
     // local save. Only a hard GET failure leaves the client read-only (sync disabled).
@@ -353,7 +387,9 @@ const IndexInner = () => {
 
 const Index = () => (
   <I18nProvider>
-    <IndexInner />
+    <MotionConfig reducedMotion="user">
+      <IndexInner />
+    </MotionConfig>
   </I18nProvider>
 );
 

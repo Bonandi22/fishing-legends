@@ -135,7 +135,7 @@ export default function CodeStep({ challengeId, kind, email = '', username, rese
       <Button type="button" variant="outline" disabled={busy || seconds > 0} onClick={() => void resend()} className="w-full">
         {resendLabel}
       </Button>
-      <button type="button" onClick={() => onBack()} className="block w-full text-center text-sm text-lure hover:underline">
+      <button type="button" onClick={() => onBack()} className="block w-full pointer-coarse:min-h-11 text-center text-sm text-lure hover:underline">
         {t('auth.code.back')}
       </button>
     </form>

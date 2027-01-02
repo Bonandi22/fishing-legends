@@ -1,6 +1,8 @@
 import { useId } from 'react';
+import BlurImage from '../shell/BlurImage';
 
 interface Props {
+  id: string;
   name: string;
   img?: string;
   emoji: string;
@@ -14,14 +16,15 @@ interface Props {
  * photo (or, where no photo exists, depth soundings in the water's own colour);
  * an uncharted water shows only the soundings behind a survey haze.
  */
-export default function LocationArt({ name, img, emoji, waterColor, uncharted }: Props) {
+export default function LocationArt({ id, name, img, emoji, waterColor, uncharted }: Props) {
   const gid = useId();
   const showPhoto = img && !uncharted;
 
   return (
     <div className="relative aspect-16/10 overflow-hidden bg-menu-raised">
       {showPhoto ? (
-        <img
+        <BlurImage
+          imageId={id}
           src={img}
           alt={name}
           loading="lazy"

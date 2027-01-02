@@ -7,6 +7,8 @@ import { SUBMARINE_ROSTER_REFILL_AT } from '@/game/fishingLogic';
 import type { Hooked, SubmarineHooked } from '@/game/fishing';
 import { useI18n, getRarityLabel } from '@/game/i18n';
 import { FISH_IMAGES } from '@/game/fishImages';
+import BlurImage from './shell/BlurImage';
+import { UnderwaterBackdrop } from './scene/UnderwaterBackdrop';
 
 type LandOutcome = { outcome: 'landed' | 'failed'; caught?: { fishId: string; weight: number; location: string } };
 
@@ -129,7 +131,6 @@ function HarpoonProjectileSVG({ size = 80 }: { size?: number }) {
 
 export default function SubmarineFishing({ player, onCast, onLand, onBack }: Props) {
   const { lang, t } = useI18n();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [fishes, setFishes] = useState<SwimmingFish[]>([]);
   const [harpoon, setHarpoon] = useState<{ x: number; y: number; targetX: number; targetY: number; progress: number } | null>(null);
   const [caughtFish, setCaughtFish] = useState<{ fish: Fish; weight: number } | null>(null);
@@ -237,155 +238,6 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
     return () => { running = false; cancelAnimationFrame(animRef.current); };
   }, []);
 
-  // Draw underwater scene
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const el = containerRef.current;
-    if (!canvas || !el) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let rafId: number;
-    const draw = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      canvas.width = w;
-      canvas.height = h;
-      const t = Date.now() * 0.001;
-
-      // Deep underwater gradient
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#064273');
-      grad.addColorStop(0.3, '#04305a');
-      grad.addColorStop(0.6, '#021e3a');
-      grad.addColorStop(1, '#010e1a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Caustic light patterns
-      ctx.save();
-      ctx.globalAlpha = 0.04;
-      for (let i = 0; i < 8; i++) {
-        const cx = w * (0.1 + i * 0.12) + Math.sin(t * 0.3 + i) * 30;
-        const cy = h * 0.15 + Math.sin(t * 0.5 + i * 1.5) * 20;
-        const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 80 + Math.sin(t + i) * 20);
-        cg.addColorStop(0, '#4ab8e8');
-        cg.addColorStop(1, 'transparent');
-        ctx.fillStyle = cg;
-        ctx.fillRect(cx - 100, cy - 100, 200, 200);
-      }
-      ctx.restore();
-
-      // Light rays from surface
-      ctx.save();
-      for (let i = 0; i < 7; i++) {
-        const x = w * 0.05 + i * w * 0.14 + Math.sin(t * 0.2 + i * 0.8) * 15;
-        const rayW = 25 + Math.sin(t * 0.4 + i) * 10;
-        ctx.globalAlpha = 0.03 + Math.sin(t * 0.3 + i * 1.2) * 0.015;
-        ctx.beginPath();
-        ctx.moveTo(x - rayW * 0.3, 0);
-        ctx.lineTo(x + rayW * 2, h);
-        ctx.lineTo(x + rayW * 2.8, h);
-        ctx.lineTo(x + rayW * 0.3, 0);
-        ctx.fillStyle = '#6dcbf5';
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Floating particles / plankton
-      ctx.save();
-      for (let i = 0; i < 40; i++) {
-        const px = (Math.sin(t * 0.15 + i * 3.7) * 0.5 + 0.5) * w;
-        const py = ((t * 0.02 + i * 0.08) % 1.2 - 0.1) * h;
-        const ps = 1 + Math.sin(i * 2.1) * 0.8;
-        ctx.globalAlpha = 0.15 + Math.sin(t + i * 1.3) * 0.1;
-        ctx.beginPath();
-        ctx.arc(px, py, ps, 0, Math.PI * 2);
-        ctx.fillStyle = '#a0d8f0';
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Bubbles — rising with wobble
-      ctx.save();
-      for (let i = 0; i < 20; i++) {
-        const bx = (Math.sin(t * 0.4 + i * 2.3) * 0.5 + 0.5) * w + Math.sin(t * 1.2 + i) * 8;
-        const by = h - ((t * 0.08 * (0.5 + (i % 5) * 0.2) + i * 0.12) % 1.3) * h;
-        const br = 1.5 + Math.sin(i * 1.5) * 1.5;
-        ctx.globalAlpha = 0.2 + Math.sin(t * 0.8 + i) * 0.1;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.strokeStyle = '#8ecae6';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-        // Highlight
-        ctx.beginPath();
-        ctx.arc(bx - br * 0.3, by - br * 0.3, br * 0.3, 0, Math.PI * 2);
-        ctx.fillStyle = '#c8e8f8';
-        ctx.globalAlpha = 0.3;
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Seabed with rocks and texture
-      const seabedGrad = ctx.createLinearGradient(0, h - 60, 0, h);
-      seabedGrad.addColorStop(0, '#1a2e20');
-      seabedGrad.addColorStop(1, '#0e1a10');
-      ctx.fillStyle = seabedGrad;
-      ctx.beginPath();
-      ctx.moveTo(0, h - 40);
-      for (let x = 0; x <= w; x += 20) {
-        ctx.lineTo(x, h - 40 + Math.sin(x * 0.05) * 8 + Math.sin(x * 0.02) * 5);
-      }
-      ctx.lineTo(w, h);
-      ctx.lineTo(0, h);
-      ctx.fill();
-
-      // Rocks
-      ctx.fillStyle = '#2a3a2e';
-      for (let i = 0; i < 6; i++) {
-        const rx = (i + 0.5) * (w / 6) + Math.sin(i * 4.5) * 30;
-        const ry = h - 35 + Math.sin(i * 2.3) * 5;
-        const rw = 15 + Math.sin(i * 3.1) * 10;
-        const rh = 8 + Math.sin(i * 1.7) * 5;
-        ctx.beginPath();
-        ctx.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Seaweed with organic sway
-      for (let i = 0; i < 14; i++) {
-        const sx = i * (w / 14) + 15 + Math.sin(i * 5) * 10;
-        const baseY = h - 38 + Math.sin(sx * 0.05) * 8;
-        const segments = 5 + Math.floor(Math.sin(i * 2) * 2);
-        const hue = 100 + Math.sin(i * 3) * 20;
-        ctx.strokeStyle = `hsl(${hue}, 40%, ${22 + Math.sin(i) * 5}%)`;
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, baseY);
-        for (let s = 1; s <= segments; s++) {
-          const sway = Math.sin(t * 1.5 + i * 0.8 + s * 0.5) * (4 + s * 1.5);
-          ctx.lineTo(sx + sway, baseY - s * 10);
-        }
-        ctx.stroke();
-        // Leaf blobs
-        for (let s = 2; s <= segments; s += 2) {
-          const sway = Math.sin(t * 1.5 + i * 0.8 + s * 0.5) * (4 + s * 1.5);
-          ctx.fillStyle = `hsl(${hue}, 45%, ${28 + Math.sin(i + s) * 5}%)`;
-          ctx.beginPath();
-          ctx.ellipse(sx + sway, baseY - s * 10, 5, 3, Math.sin(t + i) * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      rafId = requestAnimationFrame(draw);
-    };
-
-    draw();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
-
   const handleFishClick = useCallback((sf: SwimmingFish) => {
     if (harpoon || caughtFish) return;
     const el = containerRef.current;
@@ -414,8 +266,8 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
   }, []);
 
   return (
-    <div ref={containerRef} className="relative w-full h-screen overflow-hidden">
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+    <div ref={containerRef} className="relative w-full h-dvh overflow-hidden">
+      <UnderwaterBackdrop />
 
       {phase === 'casting' && (
         <div className="absolute inset-0 z-40 flex items-center justify-center">
@@ -446,11 +298,8 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
           onClick={() => handleFishClick(sf)}
         >
           {FISH_IMAGES[sf.fish.id] ? (
-            <motion.img
-              src={FISH_IMAGES[sf.fish.id]}
-              alt={sf.fish.name}
-              className="w-full h-full object-contain drop-shadow-lg pointer-events-none"
-              draggable={false}
+            <motion.div
+              className="h-full w-full"
               style={{ transformOrigin: '30% 50%' }}
               animate={{
                 // Multi-keyframe swim cycle simulating distinct poses
@@ -466,7 +315,15 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
                 ease: 'easeInOut',
                 times: [0, 0.16, 0.33, 0.5, 0.66, 0.83, 1],
               }}
-            />
+            >
+              <BlurImage
+                imageId={sf.fish.id}
+                src={FISH_IMAGES[sf.fish.id]}
+                alt={sf.fish.name}
+                className="w-full h-full object-contain drop-shadow-lg pointer-events-none"
+                draggable={false}
+              />
+            </motion.div>
           ) : (
             <motion.span
               className="block text-center leading-none"
@@ -528,7 +385,7 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
       </AnimatePresence>
 
       {/* Harpoon gun on right side */}
-      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-10 pointer-events-none">
+      <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 -translate-y-1/2 z-10 pointer-events-none">
         <div className="flex flex-col items-center gap-2">
           <div className="drop-shadow-2xl" style={{ transform: 'rotate(180deg)' }}>
             <HarpoonSVG size={140} />
@@ -540,7 +397,7 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
       </div>
 
       {/* HUD */}
-      <div className="absolute top-0 left-0 right-0 p-4 flex items-start justify-between z-20 pointer-events-none">
+      <div className="absolute top-0 left-0 right-0 hud-safe-top flex items-start justify-between z-20 pointer-events-none">
         <div className="pointer-events-auto">
           <Button variant="outline" size="sm" onClick={onBack} className="hud-panel">
             {t('sub.back')}
@@ -553,7 +410,7 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
       </div>
 
       {/* Bottom hint */}
-      <div className="absolute bottom-4 left-0 right-0 z-20 flex justify-center pointer-events-none">
+      <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-0 right-0 z-20 flex justify-center pointer-events-none">
         <div className="hud-panel rounded-xl px-5 py-2 text-sm font-medium text-foreground">
           {t('sub.hint')}
         </div>
@@ -582,7 +439,8 @@ export default function SubmarineFishing({ player, onCast, onLand, onBack }: Pro
                 transition={{ duration: 0.5 }}
               >
                 {FISH_IMAGES[caughtFish.fish.id] ? (
-                  <img
+                  <BlurImage
+                    imageId={caughtFish.fish.id}
                     src={FISH_IMAGES[caughtFish.fish.id]}
                     alt={caughtFish.fish.name}
                     className="w-40 h-40 object-contain mx-auto drop-shadow-lg"

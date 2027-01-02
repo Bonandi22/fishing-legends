@@ -129,6 +129,32 @@ layer(base);
   }
 }
 
+@layer base {
+  /* Near-zero rather than none: Radix waits for animationend before unmounting. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Padding for HUDs pinned to the top edge, clear of notches in both orientations. */
+@utility hud-safe-top {
+  padding: max(0.5rem, env(safe-area-inset-top))
+    max(0.5rem, env(safe-area-inset-right)) 0.5rem
+    max(0.5rem, env(safe-area-inset-left));
+
+  @media (width >= 40rem) {
+    padding: max(1rem, env(safe-area-inset-top))
+      max(1rem, env(safe-area-inset-right)) 1rem
+      max(1rem, env(safe-area-inset-left));
+  }
+}
+
 @utility touch-target {
   min-height: 2.75rem;
 }

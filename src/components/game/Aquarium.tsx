@@ -3,9 +3,11 @@ import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { PlayerState, AQUARIUM_REWARDS, AQUARIUM_SECTORS } from '@/game/types';
 import { FISH_IMAGES } from '@/game/fishImages';
+import BlurImage from './shell/BlurImage';
 import { useI18n, getRarityLabel } from '@/game/i18n';
 import FilterChip from './shell/FilterChip';
 import { rarityColor } from './locations/rarity';
+import { UnderwaterBackdrop } from './scene/UnderwaterBackdrop';
 
 interface Props {
   player: PlayerState;
@@ -28,30 +30,8 @@ export default function Aquarium({ player, onMoveToSector, onBack }: Props) {
   return (
     <div
       className="screen-shell relative overflow-hidden"
-      style={{ background: 'linear-gradient(180deg, #0c4a6e 0%, #075985 35%, #0369a1 70%, #0c4a6e 100%)' }}
+      style={{ background: 'radial-gradient(ellipse at 50% 45%, #0b4a6b 0%, #062a44 55%, #03141f 100%)' }}
     >
-      {/* Water texture + caustics */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-30"
-        style={{
-          backgroundImage: `
-            radial-gradient(ellipse at 20% 30%, rgba(255,255,255,0.15), transparent 40%),
-            radial-gradient(ellipse at 80% 60%, rgba(125,211,252,0.2), transparent 50%),
-            repeating-linear-gradient(110deg, transparent 0 12px, rgba(255,255,255,0.04) 12px 13px),
-            repeating-linear-gradient(70deg, transparent 0 18px, rgba(255,255,255,0.03) 18px 19px)
-          `,
-        }}
-      />
-      {[...Array(6)].map((_, i) => (
-        <motion.div
-          key={i}
-          className="pointer-events-none absolute rounded-full bg-cyan-200/10 blur-3xl"
-          style={{ width: 200 + i * 40, height: 80 + i * 20, top: `${(i * 17) % 80}%`, left: `${(i * 23) % 80}%` }}
-          animate={{ x: [0, 40, 0], y: [0, -20, 0], opacity: [0.2, 0.5, 0.2] }}
-          transition={{ duration: 6 + i, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      ))}
-
       {/* Crowd silhouettes along the bottom */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44">
         <svg viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice" className="h-full w-full">
@@ -68,12 +48,11 @@ export default function Aquarium({ player, onMoveToSector, onBack }: Props) {
             { x: 730, h: 115, w: 32 }, { x: 800, h: 145, w: 40 }, { x: 880, h: 155, w: 46 },
             { x: 970, h: 120, w: 34 }, { x: 1040, h: 140, w: 40 }, { x: 1120, h: 130, w: 38 },
           ].map((p, i) => {
-            const cy = 200 - p.h;
-            const headR = p.w * 0.35;
+            const r = p.w * 0.27, half = p.w * 0.62, cy = 200 - p.h * 0.8, neck = cy + r * 1.25, shoulder = cy + r * 2.5;
             return (
               <g key={i} fill="url(#silG)">
-                <circle cx={p.x} cy={cy} r={headR} />
-                <path d={`M ${p.x - p.w / 2} 200 Q ${p.x - p.w / 2} ${cy + headR + 5} ${p.x} ${cy + headR + 5} Q ${p.x + p.w / 2} ${cy + headR + 5} ${p.x + p.w / 2} 200 Z`} />
+                <ellipse cx={p.x} cy={cy} rx={r} ry={r * 1.2} />
+                <path d={`M ${p.x - half} 200 L ${p.x - half} ${shoulder + 10} Q ${p.x - half} ${shoulder - 2} ${p.x - r * 0.55} ${neck + 3} L ${p.x - r * 0.5} ${cy + r * 0.7} L ${p.x + r * 0.5} ${cy + r * 0.7} L ${p.x + r * 0.55} ${neck + 3} Q ${p.x + half} ${shoulder - 2} ${p.x + half} ${shoulder + 10} L ${p.x + half} 200 Z`} />
               </g>
             );
           })}
@@ -112,9 +91,10 @@ export default function Aquarium({ player, onMoveToSector, onBack }: Props) {
             ))}
           </div>
 
-          <div className="relative z-0 mt-5 h-[58vh] overflow-hidden rounded-2xl border border-lure/25 bg-cyan-950/30 shadow-2xl backdrop-blur-xs">
+          <div className="relative z-0 mt-5 h-[58vh] overflow-hidden rounded-2xl border border-lure/25 bg-cyan-950/30 shadow-2xl">
+            <UnderwaterBackdrop brightness={1.25} />
             {currentFish.length === 0 ? (
-              <div className="flex h-full items-center justify-center px-6 text-center text-cyan-50/80">
+              <div className="relative flex h-full items-center justify-center px-6 text-center text-cyan-50">
                 <div>
                   <div className="mb-3 text-5xl">🌊</div>
                   <p className="text-lg font-semibold">{t('aquarium.emptySector')}</p>
@@ -147,7 +127,7 @@ export default function Aquarium({ player, onMoveToSector, onBack }: Props) {
                       style={{ transform: flip ? 'scaleX(-1)' : undefined }}
                     >
                       {img ? (
-                        <img src={img} alt={c.fish.name} className="h-20 w-20 object-contain drop-shadow-xl" />
+                        <BlurImage imageId={c.fish.id} src={img} alt={c.fish.name} className="h-20 w-20 object-contain drop-shadow-xl" />
                       ) : (
                         <div className="text-5xl">{c.fish.emoji}</div>
                       )}
@@ -202,7 +182,7 @@ export default function Aquarium({ player, onMoveToSector, onBack }: Props) {
                       className="menu-panel flex flex-col items-center gap-1 rounded-xl p-3 text-center transition-transform enabled:hover:scale-[1.03] disabled:opacity-50"
                     >
                       {FISH_IMAGES[c.fish.id] ? (
-                        <img src={FISH_IMAGES[c.fish.id]} alt={c.fish.name} className="h-14 w-14 object-contain" />
+                        <BlurImage imageId={c.fish.id} src={FISH_IMAGES[c.fish.id]} alt={c.fish.name} className="h-14 w-14 object-contain" />
                       ) : (
                         <div className="text-3xl">{c.fish.emoji}</div>
                       )}

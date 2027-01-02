@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Lock, Check } from 'lucide-react';
 import { DailyGiftReward } from '@/game/types';
 import { useI18n } from '@/game/i18n';
@@ -13,6 +13,7 @@ interface Props {
 
 export default function DayTile({ day, reward, state }: Props) {
   const { t } = useI18n();
+  const reduce = useReducedMotion();
   const exclusive = isExclusive(reward);
 
   const tone =
@@ -46,7 +47,7 @@ export default function DayTile({ day, reward, state }: Props) {
       )}
       {state === 'today' && (
         <motion.span
-          animate={{ opacity: [1, 0.5, 1] }}
+          animate={reduce ? undefined : { opacity: [1, 0.5, 1] }}
           transition={{ duration: 1.6, repeat: Infinity }}
           className="absolute -right-1.5 -top-1.5 rounded-full bg-lure px-2 py-0.5 text-[0.6rem] font-bold uppercase text-lure-foreground"
         >
